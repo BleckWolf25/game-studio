@@ -46,19 +46,21 @@ Rejected: merge PASS-WITH-FIXES “as good enough,” or leave a vault that puni
 - `src/sim/runner.ts`
 - `src/sim/pursuer.ts`
 - `src/sim/world.test.ts`
+- `src/sim/pursuer.test.ts` (fixture-only: add the two new MovesDef fields, no logic or assertion changes)
 - `src/data/movesSchema.ts`
 - `data/moves/moves.json`
 - `src/input/mapInput.test.ts`
 
 ### Data schema / interface contract
 
-1. **MovesDef additions (D011):** add `vaultReachM` (replace hard-coded `2.2`) and `pursuerSpeedEpsilon` (replace `SPEED_EPSILON = 0.05`). Schema requires both; reject unknown keys as today. Keep ground probe `0.02` in code (solver epsilon, not tuning).
+1. **MovesDef additions (D011):** add `vaultReachM` (replace hard-coded `2.2`) and `pursuerSpeedEpsilon` (replace `SPEED_EPSILON = 0.05`). Both new MovesDef fields stay **required** (do not make them optional; missing tuning must not silently fall back to code defaults). Schema requires both; reject unknown keys as today. Keep ground probe `0.02` in code (solver epsilon, not tuning).
 2. **Vault clear (D015):** once a vault starts on a specific vault solid (or the nearest vault in reach), hazard ignore for that vault continues until the runner’s hitbox is past it (or an equivalent “cleared” condition). Do not let `vaultWindowS` alone end the ignore while still overlapping. `vaultWindowS` may still cap animation/state time, but clearance must not stumble from an early press at 1.5–2 m.
-3. **Tests / layers:** `src/sim/world.test.ts` must not import `src/input/**`. Construct `Intent` literals. Add early-vault test: press vault when 1.5–2 m before a vault solid; assert clears without `stumble`. Move Space-edge coverage into `src/input/mapInput.test.ts`.
+3. **Tests / layers:** `src/sim/world.test.ts` must not import `src/input/**`. Construct `Intent` literals. Add early-vault test: press vault when 1.5–2 m before a vault solid; assert clears without `stumble`. Move Space-edge coverage into `src/input/mapInput.test.ts`. Update `pursuer.test.ts` MOVES fixture only with the two required fields.
 
 ### Layer boundary rules
 
 - Same as ARCHITECTURE / D001 / D008 / D011 / D014 / D015.
+- New MovesDef fields stay required (D011); no optional fallbacks to hard-coded defaults.
 - Sim tests drive sim through `Intent` only.
 - No render/silhouette/course redesign; no stumble-seating change (D016 rejected).
 - No `LICENSE` (D010).

@@ -4,10 +4,10 @@
 - Repo: [BleckWolf25/parkunner](https://github.com/BleckWolf25/parkunner)
 - Stage: Greybox
 - Current owner bot: `Build & Release Engineer`
-- Current ticket (id + allowed files): `GB-003 (CI)` | `.github/workflows/ci.yml`, `package.json` (packageManager pin only), `.nvmrc`
+- Current ticket (id + allowed files): `Greybox playtest build (private), from parkunner main 5db78d8`
 - Last build/run command: `pnpm install && pnpm test && pnpm build && pnpm dev`
-- Last changed files: `GB-002b+c, parkunner PR #3 merged e100a00 (head da22f39), see handoffs/007 and 010`
-- Last audit verdict: `PASS (GB-002c, handoffs/011-audit-gb002c.md, audited da22f39)`
+- Last changed files: `GB-003: .github/workflows/ci.yml, package.json (packageManager), .nvmrc (parkunner PR #4 merged 5db78d8, head a45a03f)`
+- Last audit verdict: `PASS (GB-003, handoffs/013-audit-gb003.md, audited a45a03f)`
 - Blockers: —
-- Newest handoff file: `handoffs/011-audit-gb002c.md`
+- Newest handoff file: `handoffs/013-audit-gb003.md`
 - Updated: `2027-01-01`

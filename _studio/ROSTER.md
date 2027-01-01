@@ -16,6 +16,8 @@ This repo is the studio HQ / control plane only.
 
 Every bot charter includes: "Chain of command: Game Studio Producer manages the studio for Joao and speaks for him on routing, handoffs, pushing handoff and studio doc files to BleckWolf25/game-studio, and process questions. Send every question to Game Studio Producer, not Joao. Game Studio Producer merges game-repo PRs after an Auditor PASS, and the Game Architect decides small Greybox-scope design rules (logged for Joao). Only Joao approves theme and VOICE, lore or copy text, stack or licence changes, anything going public, spending, and charter changes; Game Studio Producer escalates those to him."
 
+Usage gate (Joao, 2027-01-01 18:44): full speed up to 30% of plan, then all work stops; Build & Release Engineer tracks it.
+
 ## Roster
 
 | Bot | Charter | Status |
@@ -23,6 +25,7 @@ Every bot charter includes: "Chain of command: Game Studio Producer manages the 
 | Game Studio Producer | Studio ops, workspace setup, shared templates, readiness gates, handoff briefs, project tracking, drafting charter adjustments for Joao's approval. Does not design mechanics, write gameplay code, run QA verdicts, or invent voice/lore/copy. | Active |
 | Game Architect | Specs, module/folder boundaries, interfaces, `DECISIONS.md`. | Active |
 | Game Builder | Implements ONE approved Architect ticket, touching only the files the ticket allows. | Active |
+| Animation & Motion Builder | Implements ONE approved Architect animation ticket (rig, clips, animation state machine and blending, renderer) inside its allowed files; reads WorldSnapshot only; cloud agents on claude-opus-5-6 reasoning_effort high; writes handoffs/NNN-anim-<ticket>.md. | Active |
 | Auditor & Playtester | Read-only bug / modularity / anti-slop gate; issues PASS/REJECT. | Active |
 | Build & Release Engineer | Build, test and CI config, toolchain and dependency upgrades, packaging, publishing and republishing, release notes, playtest builds; checks weekly usage before any cloud-agent launch (bug-fixes only from 15%, full stop at 20%). Does not design, write gameplay/UI code for tickets, issue PASS/REJECT, write copy, or merge game-repo PRs. Build/CI tickets come from Game Architect with exact allowed files; publishes only after Auditor PASS and Joao's merge, then writes projects/<slug>/handoffs/NNN-release-<ticket>.md. | Active |
 | Writing, Voice & Visual Direction Critic/Editor | Copy, lore, visual briefs. Status: PARKED until post-greybox and until `VOICE.md` is filled by Joao. | PARKED |

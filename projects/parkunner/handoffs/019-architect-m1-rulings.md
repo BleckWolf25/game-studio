@@ -35,31 +35,46 @@
 
 ---
 
-## 2. New ticket M1-D — Runtime course + shim delete (Game Builder)
+## 2. New ticket M1-D — Runtime course + shim delete + forced brake (Game Builder)
 
-The one post-parallel ticket allowed by 015. **Runs after M1-B and M1-C are both merged.**
+The one post-parallel ticket allowed by 015. **Runs after M1-B and M1-C are both merged.** (M1-C is merged to parkunner `main` as `d8e2c65`; audit `021` @ game-studio `1b8f00d`.)
 
 ### Goal
 
-Switch `src/app/main.ts` to load `data/levels/m1-vector-01.json` at runtime (`fixtures/replays/test-course.json` stays a test fixture only). Delete the `runner.state` shim from `src/sim/types.ts` (and `worldSnapshot.ts` if present).
+Switch `src/app/main.ts` to load `data/levels/m1-vector-01.json` at runtime (`fixtures/replays/test-course.json` stays a test fixture only). Delete the `runner.state` shim from `src/sim/types.ts` (and `worldSnapshot.ts` if present). Per **D027**, force braking on `m1-vector-01` via **level geometry only** (no sim or moves tuning changes), apply the 021 doc fixes to `m1-vector-01.md`, and add brake-skip / brake-forced Intent-log replays.
 
 ### Rejected cliché
 
-Leave the game booting on a replay fixture forever, or keep a deprecated contract field “just in case.”
+Leave the game booting on a replay fixture forever; keep a deprecated contract field “just in case”; leave the brake teaching zone skippable; scripted speed triggers or forced slowdown zones that take control from the player.
 
 ### Allowed files (exact)
 
 - `src/app/main.ts`
 - `src/sim/types.ts`
-- `src/sim/worldSnapshot.ts` — **only if** the shim lives there at M1-D time (today it does not)
+- `src/sim/worldSnapshot.ts` — **only if** the shim lives there at M1-D time (it did not at 71c5f0f)
+- `data/levels/m1-vector-01.json`
+- `data/levels/m1-vector-01.md`
+- `fixtures/replays/m1-brake-skip.json` (new)
+- `fixtures/replays/m1-brake-forced.json` (new)
+- `src/sim/replay.test.ts`
 
-Do not edit render, anim, levels JSON, moves JSON, or replay fixtures in M1-D.
+Do **not** edit `src/render/**`, `src/anim/**`, `data/anim/**`, `data/moves/**`, or unrelated levels.
 
 ### Contract
 
 - Runtime entry loads validated `m1-vector-01` via existing level loader.
 - Published `WorldSnapshot` has **no** `state` field anywhere in the type graph used by render.
 - `drawWorld(ctx, snapshot)` signature unchanged.
+- Brake is forced by geometry after the pads (D027); pursuer budget still lets the braked clean route escape with a positive gap.
+- `m1-vector-01.md` matches the JSON and includes the 021 wording fixes below.
+
+### 021 doc fixes (required in `m1-vector-01.md`)
+
+Take these from audit 021 action items 2–4:
+
+1. **Line 106 order:** `"jump the four gaps; brake before the pads"` reads as brake after the gaps. Put the brake before the gap jumps.  
+2. **x 108 late-jump line at 104:** record that a later jump at x 108 (`vaultFast`) beats the documented early-jump line, 56.43 s and 18.46 m against 57.58 s and 12.57 m, so the documented 57.68 s is one clean line and not the fastest.  
+3. **Naming main at 102:** the md cites the M1-A branch at `f2b3d2b`. That tree is identical to `main` `e08d98e`, so the numbers hold, but the reference could name `main`.
 
 ### Commands
 
@@ -70,13 +85,16 @@ pnpm build
 pnpm dev
 ```
 
-### Acceptance checks (5)
+### Acceptance checks
 
 1. `pnpm build` passes; grep / type check shows **no** `state` on the published snapshot runner type (`worldSnapshot.ts` + `types.ts` re-export).  
 2. `pnpm dev` boots into `data/levels/m1-vector-01.json` (not `fixtures/replays/test-course.json`).  
-3. `pnpm test` still passes; Intent-log replays unchanged in role (fixture-only course).  
-4. Repo grep shows **no** `snapshot.runner.state` / `.state` reads against the snapshot runner in `src/`.  
-5. M1-D touches only its allowed files.
+3. Repo grep shows **no** `snapshot.runner.state` / `.state` reads against the snapshot runner in `src/`.  
+4. Replay `fixtures/replays/m1-brake-skip.json` (run straight over the brake pads) ends in fail, lose, or caught — **does not escape**.  
+5. Replay `fixtures/replays/m1-brake-forced.json` (brakes in the zone and continues) **escapes with a positive pursuer gap**.  
+6. Every other existing replay still passes; any replay the geometry change affects is updated and **named in the Builder handoff**.  
+7. `m1-vector-01.md` matches the JSON (including D027 geometry and the three 021 doc fixes).  
+8. M1-D touches only its allowed files.
 
 ---
 
@@ -136,14 +154,17 @@ None.
 
 ### M1-D
 
-As §2 above, after M1-B **and** M1-C merge.
+As §2 above (extended for D027 + 021 doc fixes), after M1-B **and** M1-C merge.
+
+**Final allowed-file list:** `src/app/main.ts`, `src/sim/types.ts`, `src/sim/worldSnapshot.ts` (shim only if present), `data/levels/m1-vector-01.json`, `data/levels/m1-vector-01.md`, `fixtures/replays/m1-brake-skip.json`, `fixtures/replays/m1-brake-forced.json`, `src/sim/replay.test.ts`.
 
 ---
 
 ## Decisions logged
 
 - **D025** — frame-aggregated tick-stamped `WorldSnapshot.events` (see `DECISIONS.md`).  
-- **D026** — pursuer M1 starting values + data-required fields; no recovery; no catch during lose (see `DECISIONS.md`).
+- **D026** — pursuer M1 starting values + data-required fields; no recovery; no catch during lose (see `DECISIONS.md`).  
+- **D027** — m1-vector-01 must force braking via level geometry only (see `DECISIONS.md`).
 
 ---
 
@@ -164,3 +185,22 @@ At this head, `fall` maps to clip `jump` (vertical-speed clock) and `lost` holds
 ### 2. Contact tolerance 0.03 m REQUIRED
 
 Documented contract (`ik.toleranceM: 0.03`) stands. The two tests that allow `toleranceM + 0.02` (0.05 m) must be tightened to **0.03 m**. If a case truly cannot reach 0.03 m, the Builder reports it in the handoff instead of loosening the test; Architect rules then.
+
+---
+
+## Addendum: D027 forced brake on m1-vector-01 (2027-01-01)
+
+Evidence: audit `021-audit-m1c.md` @ game-studio `1b8f00d`; parkunner `main` `d8e2c65`; `data/levels/m1-vector-01.json` pads (lines 43–58); `data/levels/m1-vector-01.md` §9.
+
+**Issue:** the brake zone can be skipped. Running straight over the pads escapes faster (~53.9 s with ~35 m gap left), so braking is never forced.
+
+**D027:** Braking **MUST** be forced on `m1-vector-01`. 015 requires the test course to exercise every state and outcome; an always-optional brake is not exercised. Vector-style design: momentum is a risk the player must manage.
+
+| Rule | Detail |
+| --- | --- |
+| Fix scope | **Level geometry only** — no sim or moves tuning changes. |
+| Layout | After the brake pads, add a section that cannot be survived at run speed but can be cleared after braking (e.g. lethal-height wall or drop that full speed overshoots into fail/lose, while a braked approach reaches a clearable slide-stop or slow vault). Builder picks exact numbers from current tuning. |
+| Pursuer | Braked clean route must still **escape with a positive gap**. |
+| Rejected | Scripted speed trigger or forced slowdown zone (takes control from the player; hides the skill). |
+
+Owner: Game Builder under **M1-D** (§2 extended above). Also apply 021 doc fixes 2–4 in `m1-vector-01.md` in the same ticket.

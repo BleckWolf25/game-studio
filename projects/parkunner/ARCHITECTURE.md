@@ -24,9 +24,9 @@ Greybox only. Seams for this chase-runner, not a general engine.
 
 | Module | Folder | Responsibility | Public interface |
 | --- | --- | --- | --- |
-| `sim` | `src/sim/` | Fixed-timestep headless world: runner momentum/state machine, hitboxes, pursuer gap, stumble/catch/escape, restartable world state. No DOM, Canvas, or input APIs. | `createWorld(level, moves)`, `step(world, intent, dtFixed)`, `reset(world)`, `WorldSnapshot` (read-only view) |
+| `sim` | `src/sim/` | Fixed-timestep headless world: runner momentum/state machine, hitboxes, pursuer gap, stumble/catch/escape, restartable world state. No DOM, Canvas, or input APIs. | `createWorld(level, moves)`, `step(world, intent, dtFixed)`, `reset(world)`, `snapshot(world): WorldSnapshot` |
 | `data` | `src/data/` + `data/` | Load/validate handcrafted level JSON and move/tuning JSON. Pure parse + schema checks. | `loadLevel(json)`, `loadMoves(json)`, `LevelDef`, `MovesDef` |
-| `input` | `src/input/` | Map raw keyboard (and later pads) into discrete `Intent` for one frame. No physics, no animation. | `pollIntent(keysDown): Intent` |
+| `input` | `src/input/` | Map raw keyboard into discrete `Intent`. Owns previous-frame key set for edges. No physics, no animation. | `pollIntent(keysDown): Intent` (may keep module-local prev keys) |
 | `render` | `src/render/` | Draw layered urban backdrop placeholders + procedural silhouette from `WorldSnapshot` only. No mutation of sim state. | `drawWorld(ctx, snapshot)` |
 | `app` | `src/app/` | Boot Vite entry, fixed-step accumulator loop, wire input → sim → render, handle restart request. | `main` bootstrap only |
 
@@ -45,6 +45,7 @@ Forbidden:
 - Game rules, collision response, pursuer logic, or restart policy inside `render` or `input`
 - Reading keyboard or pointer state inside `sim` or `render`
 - Hard-coded level geometry in `sim` or `render` (levels come from `data/` JSON)
+- Sim tuning numbers hard-coded in `sim` or buried in `LevelDef` (D011: tuning only in `MovesDef` / `data/moves/moves.json`)
 - Shared mutable god-objects (`Game`, `PlayerController`) that own physics + sprites + keys
 - New engine frameworks or ECS libraries in Greybox (keep the five folders above)
 
@@ -52,27 +53,29 @@ Tiny helpers allowed only when reused by more than one call site in the same mod
 
 ## Data flow
 
-1. `app` loads `data/levels/greybox-01.json` (+ moves JSON) via `data` into `LevelDef` / `MovesDef`.
-2. `app` calls `sim.createWorld(...)`.
-3. Each animation frame: sample keys → `input.pollIntent` → accumulate real time → while accumulator ≥ `dtFixed` (1/60 s), `sim.step(world, intent, dtFixed)` → then `render.drawWorld(ctx, snapshot(world))`.
-4. Restart (`KeyR` or catch outcome): `sim.reset(world)` (or recreate from same `LevelDef`); must return to playable control in under 1 s without a full page reload.
-5. `WorldSnapshot` carries runner pose/state, pursuer gap, solids AABBs for debug draw, and outcome flags (`playing` | `caught` | `escaped`). Render never writes back.
+1. `app` loads `data/levels/greybox-01.json` and `data/moves/moves.json` via `data` into `LevelDef` / `MovesDef`.
+2. `app` calls `sim.createWorld(level, moves)`.
+3. Each animation frame: sample keys → `input.pollIntent` (edges for jump/vault/restart; levels for slide/brake) → accumulate real time → while accumulator ≥ `dtFixed` (1/60 s), `sim.step(world, intent, dtFixed)` → then `render.drawWorld(ctx, snapshot(world))`.
+4. Restart (`KeyR` edge or catch outcome): `sim.reset(world)` (same `LevelDef` + `MovesDef`); must return to playable control in under 1 s without a full page reload.
+5. `WorldSnapshot` carries runner pose/state, pursuer gap, **copied** solids AABBs, `finishX`, and outcome flags (`playing` | `caught` | `escaped`). Render never writes back.
 
 ### Greybox contracts (schemas)
 
-`Intent` (per sim step):
+`Intent` (per sim step; produced by input):
 
 ```ts
 {
+  // Edge: true only on the step the key transitions down (D014)
   jumpPressed: boolean;
   vaultPressed: boolean;
+  restartPressed: boolean;
+  // Level: true while held
   slidePressed: boolean;
   brakePressed: boolean;
-  restartPressed: boolean;
 }
 ```
 
-`LevelDef` (JSON):
+`LevelDef` (JSON in `data/levels/`; geometry and course markers only — no tuning, D011):
 
 ```ts
 {
@@ -86,7 +89,26 @@ Tiny helpers allowed only when reused by more than one call site in the same mod
 }
 ```
 
-`MovesDef` (JSON): tuning numbers only (speeds, jump impulse, vault window, slide duration, stumble speed penalty, pursuer close rate). No code paths.
+`MovesDef` (JSON in `data/moves/moves.json`; sole home for sim tuning, D011):
+
+```ts
+{
+  runSpeed: number;
+  gravity: number;
+  jumpVelocity: number;
+  hitboxW: number;
+  hitboxH: number;
+  slideHitboxH: number;
+  vaultWindowS: number;
+  slideDurationS: number;
+  stumbleSpeedFactor: number; // multiply vx on stumble (< 1)
+  stumbleDurationS: number;
+  pursuerCloseRate: number; // gap shrink per second while slower / stumbling, etc.
+  brakeFactor: number; // multiply runSpeed while brake held
+}
+```
+
+No per-level tuning overrides in Greybox. Course files do not carry a `tuning` object; loaders must reject `LevelDef.tuning` if present.
 
 `WorldSnapshot` (sim → render):
 
@@ -100,10 +122,17 @@ Tiny helpers allowed only when reused by more than one call site in the same mod
     hitbox: { x: number; y: number; w: number; h: number };
   };
   pursuerGapM: number;
-  solids: LevelDef['solids'];
+  finishX: number; // D012: render draws finish here
+  solids: LevelDef['solids']; // shallow-copied array of solid copies; never the live level array
   outcome: 'playing' | 'caught' | 'escaped';
 }
 ```
+
+### Collision / stumble (D013)
+
+- Head-on overlap with `obstacle`, or with `vault` while not in a successful vault window, enters `stumble`: apply `stumbleSpeedFactor` to `vx` and let pursuer gap close per `MovesDef` (do not pin `vx = 0` as a permanent wall).
+- Successful vault (vault intent edge inside window near a `vault` solid) clears that contact without stumble.
+- `slideGap` remains non-blocking only while sliding (or as GB-002 documents); standing run that fails to slide should stumble or block per the same stumble rule when treated as an obstacle contact.
 
 ## Open questions
 
@@ -112,4 +141,4 @@ Tiny helpers allowed only when reused by more than one call site in the same mod
 - Speed-strip boost / brake feel targets (in overall scope, not required to ship Greybox playable list).
 - Touch/gamepad bindings beyond keyboard (Greybox = keyboard only).
 - No licence file in `BleckWolf25/parkunner` for now (all rights reserved until release; licence decided at release per D010).
-- Whether articulated silhouette bone count / joint file format ships in GB-002 or stays procedural code until Vertical Slice.
+- Whether a later milestone needs sparse per-level tuning overrides (Greybox: none, D011).

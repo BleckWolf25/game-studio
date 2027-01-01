@@ -20,6 +20,7 @@ This repo is the studio HQ / control plane only.
 | Game Architect | Specs, module/folder boundaries, interfaces, `DECISIONS.md`. | Active |
 | Game Builder | Implements ONE approved Architect ticket, touching only the files the ticket allows. | Active |
 | Auditor & Playtester | Read-only bug / modularity / anti-slop gate; issues PASS/REJECT. | Active |
+| Build & Release Engineer | Build, test and CI config, toolchain and dependency upgrades, packaging, publishing and republishing, release notes, playtest builds; checks weekly usage before any cloud-agent launch (bug-fixes only from 15%, full stop at 20%). Does not design, write gameplay/UI code for tickets, issue PASS/REJECT, write copy, or merge game-repo PRs. Build/CI tickets come from Game Architect with exact allowed files; publishes only after Auditor PASS and Joao's merge, then writes projects/<slug>/handoffs/NNN-release-<ticket>.md. | Active |
 | Writing, Voice & Visual Direction Critic/Editor | Copy, lore, visual briefs. Status: PARKED until post-greybox and until `VOICE.md` is filled by Joao. | PARKED |
 
 ## Routing gates
@@ -33,3 +34,4 @@ This repo is the studio HQ / control plane only.
 
 | Date | Bot | Change | Approved by |
 | --- | --- | --- | --- |
+| 01/01/2027 | Build & Release Engineer | Added role (formerly Game Coder); charter set by Game Studio Producer at Joao's request | Joao (delegated to Game Studio Producer) |

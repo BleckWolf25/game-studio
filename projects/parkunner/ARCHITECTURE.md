@@ -5,140 +5,76 @@
 - Project: `parkunner`
 - Repo: [BleckWolf25/parkunner](https://github.com/BleckWolf25/parkunner)
 
+## Milestone
+
+- **M1 — Vector-feel movement**: deterministic kinematic runner + hierarchical FSM, context vault/wall-run, run areas, lethal fail sequences, pursuer catch/escape, skeletal animation synced to sim progress/events. Original motion only (D005). See `handoffs/015-architect-m1-vector-movement.md`.
+
 ## Engine & language
 
-- Engine: custom headless sim + browser host (Vite); Canvas 2D draw only (no Unity / Godot / Bevy for Greybox)
+- Engine: custom headless fixed-timestep kinematic sim + Vite browser host; Canvas 2D skeletal render (no Unity / Godot / Bevy; **no** Matter.js / Box2D / Planck — D018)
 - Language: TypeScript (ES modules, strict)
+- Package manager: pnpm 9 / Node 22 (`packageManager` pin)
 
 ## Run/build command
 
 ```
-pnpm install
+pnpm install --frozen-lockfile
 pnpm test
+pnpm build
 pnpm dev
 ```
 
 ## Module map
 
-Greybox only. Seams for this chase-runner, not a general engine.
-
 | Module | Folder | Responsibility | Public interface |
 | --- | --- | --- | --- |
-| `sim` | `src/sim/` | Fixed-timestep headless world: runner momentum/state machine, hitboxes, pursuer gap, stumble/catch/escape, restartable world state. No DOM, Canvas, or input APIs. | `createWorld(level, moves)`, `step(world, intent, dtFixed)`, `reset(world)`, `snapshot(world): WorldSnapshot` |
-| `data` | `src/data/` + `data/` | Load/validate handcrafted level JSON and move/tuning JSON. Pure parse + schema checks. | `loadLevel(json)`, `loadMoves(json)`, `LevelDef`, `MovesDef` |
-| `input` | `src/input/` | Map raw keyboard into discrete `Intent`. Owns previous-frame key set for edges. No physics, no animation. | `pollIntent(keysDown): Intent` (may keep module-local prev keys) |
-| `render` | `src/render/` | Draw layered urban backdrop placeholders + procedural silhouette from `WorldSnapshot` only. No mutation of sim state. | `drawWorld(ctx, snapshot)` |
-| `app` | `src/app/` | Boot Vite entry, fixed-step accumulator loop, wire input → sim → render, handle restart request. | `main` bootstrap only |
+| `sim` | `src/sim/` | Deterministic kinematic character controller, hierarchical FSM, collision/contacts, authored move playback, pursuer, outcomes, replay. No DOM/Canvas/input APIs. | `createWorld`, `step`, `reset`, `snapshot`, replay helpers |
+| `data` | `src/data/` + `data/` | Load/validate level, moves/tuning, trajectories, height-class windows. No anim asset ownership. | `loadLevel`, `loadMoves`, schemas |
+| `input` | `src/input/` | Edges, held slide, double-tap run/brake, `preventDefault` for game keys only | `pollIntent`, `syncInputEdges` |
+| `anim` | `src/anim/` | Rig pose evaluation, clip playback, anim FSM, blends; reads snapshot only | `samplePose(snapshot, animState)` |
+| `render` | `src/render/` | Canvas draw of level + skeletal pose from anim sample; no rules | `drawWorld(ctx, snapshot, pose)` |
+| `app` | `src/app/` | Boot, fixed-step loop, wire input→sim→anim→render, restart | `main` / `startLoop` |
 
 ## Boundaries & forbidden dependencies
 
-Allowed edges (→ means "may import"):
+Allowed edges:
 
-- `app` → `sim`, `data`, `input`, `render`
-- `render` → `sim` types/snapshot only (type-only or read-only snapshot helpers); never calls `step` / `reset`
-- `input` → nothing from `sim` / `render` / `data` except shared intent types living in `input` or a tiny `src/sim/types.ts` intent mirror owned by sim
-- `data` → no `render`, no `input`, no Canvas/DOM
-- `sim` → no `render`, no `input`, no DOM/Canvas/`window`/`document`
+- `app` → `sim`, `data`, `input`, `anim`, `render`
+- `anim` → `sim` **types/snapshot only** (or fixture JSON matching that contract)
+- `render` → `anim` pose types + snapshot types; never `step`/`reset`
+- `input` → own types (+ Intent mirror); never sim runtime
+- `data` → no render/anim/input/DOM
+- `sim` → no render/anim/input/DOM
 
 Forbidden:
 
-- Game rules, collision response, pursuer logic, or restart policy inside `render` or `input`
-- Reading keyboard or pointer state inside `sim` or `render`
-- Hard-coded level geometry in `sim` or `render` (levels come from `data/` JSON)
-- Sim tuning numbers hard-coded in `sim` or buried in `LevelDef` (D011: tuning only in `MovesDef` / `data/moves/moves.json`)
-- Shared mutable god-objects (`Game`, `PlayerController`) that own physics + sprites + keys
-- New engine frameworks or ECS libraries in Greybox (keep the five folders above)
-
-Tiny helpers allowed only when reused by more than one call site in the same module (e.g. AABB overlap in `sim/collision.ts`). Do not invent a shared `engine/` crate.
+- Rigid-body engine packages for the runner (D018)
+- Animation root motion moving the sim body (D019)
+- Raw keyboard in sim (D001/D008/D020)
+- Nekki / Vector art, animation assets, names, or level layouts (D005)
+- Hard-coded move tuning outside `data/moves/**` (D011)
+- New npm deps unless a ticket justifies (M1 default: none)
 
 ## Data flow
 
-1. `app` loads `data/levels/greybox-01.json` and `data/moves/moves.json` via `data` into `LevelDef` / `MovesDef`.
-2. `app` calls `sim.createWorld(level, moves)`.
-3. Each animation frame: sample keys → `input.pollIntent` (edges for jump/vault/restart; levels for slide/brake) → accumulate real time → while accumulator ≥ `dtFixed` (1/60 s), `sim.step(world, intent, dtFixed)` → then `render.drawWorld(ctx, snapshot(world))`.
-4. Restart (`KeyR` edge or catch outcome): `sim.reset(world)` (same `LevelDef` + `MovesDef`); must return to playable control in under 1 s without a full page reload.
-5. `WorldSnapshot` carries runner pose/state, pursuer gap, **copied** solids AABBs, `finishX`, and outcome flags (`playing` | `caught` | `escaped`). Render never writes back.
+1. Load `data/levels/m1-vector-01.json`, `data/moves/**`, (render path) `data/anim/**`.
+2. `createWorld(level, moves)`.
+3. Each frame: keys → `Intent` → fixed `dt` steps → `WorldSnapshot` → anim samples pose from snapshot → render draws.
+4. Restart in-process under 1 s (D009).
+5. Replay tests feed an Intent log through `step` and assert states/events/positions.
 
-### Greybox contracts (schemas)
+## Contracts (M1)
 
-`Intent` (per sim step; produced by input):
+Verbatim types live in parkunner as `src/sim/worldSnapshot.ts` (owned by ticket **M1-A**). Summary:
 
-```ts
-{
-  // Edge: true only on the step the key transitions down (D014)
-  jumpPressed: boolean;
-  vaultPressed: boolean;
-  restartPressed: boolean;
-  // Level: true while held
-  slidePressed: boolean;
-  brakePressed: boolean;
-}
-```
-
-`LevelDef` (JSON in `data/levels/`; geometry and course markers only — no tuning, D011):
-
-```ts
-{
-  id: string;
-  name: string;
-  lengthM: number;
-  spawn: { x: number; y: number };
-  solids: Array<{ x: number; y: number; w: number; h: number; kind: 'ground' | 'ledge' | 'obstacle' | 'vault' | 'slideGap' }>;
-  finishX: number;
-  pursuer: { startGapM: number; catchGapM: number };
-}
-```
-
-`MovesDef` (JSON in `data/moves/moves.json`; sole home for sim tuning, D011):
-
-```ts
-{
-  runSpeed: number;
-  gravity: number;
-  jumpVelocity: number;
-  hitboxW: number;
-  hitboxH: number;
-  slideHitboxH: number;
-  vaultWindowS: number;
-  slideDurationS: number;
-  stumbleSpeedFactor: number; // multiply vx on stumble (< 1)
-  stumbleDurationS: number;
-  pursuerCloseRate: number; // gap shrink per second while slower / stumbling, etc.
-  brakeFactor: number; // multiply runSpeed while brake held
-}
-```
-
-No per-level tuning overrides in Greybox. Course files do not carry a `tuning` object; loaders must reject `LevelDef.tuning` if present.
-
-`WorldSnapshot` (sim → render):
-
-```ts
-{
-  timeS: number;
-  runner: {
-    x: number; y: number; vx: number; vy: number;
-    state: 'run' | 'jump' | 'vault' | 'slide' | 'stumble' | 'caught' | 'escaped';
-    facing: 1;
-    hitbox: { x: number; y: number; w: number; h: number };
-  };
-  pursuerGapM: number;
-  finishX: number; // D012: render draws finish here
-  solids: LevelDef['solids']; // shallow-copied array of solid copies; never the live level array
-  outcome: 'playing' | 'caught' | 'escaped';
-}
-```
-
-### Collision / stumble (D013)
-
-- Head-on overlap with `obstacle`, or with `vault` while not in a successful vault window, enters `stumble`: apply `stumbleSpeedFactor` to `vx` and let pursuer gap close per `MovesDef` (do not pin `vx = 0` as a permanent wall).
-- Successful vault (vault intent edge inside window near a `vault` solid) clears that contact without stumble.
-- `slideGap` remains non-blocking only while sliding (or as GB-002 documents); standing run that fails to slide should stumble or block per the same stumble rule when treated as an obstacle contact.
+- **Intent:** jump edge; slide start edge + held; run/brake double-tap edges; restart edge. No `vaultPressed`.
+- **LevelDef:** solids with `heightClass`, `runAreas[]`, spawn, finishX, pursuer, kill planes.
+- **MovesDef / trajectories:** all speeds, gravity, double-tap window, height-class window tables, authored curves for vault/wall-run/slide-stop/fail sequences — required fields, no silent defaults (D011).
+- **WorldSnapshot:** see 015 (stateId, previousState, stateTime, moveProgress, contacts, events[], …).
 
 ## Open questions
 
-- Original setting/theme name and urban material palette (VOICE.md Section 7 still blank; Greybox uses high-contrast silhouette over flat layered blocks only).
-- Climb (mentioned in overall scope) is out of Greybox; confirm whether climb shares vault state or needs its own state later.
-- Speed-strip boost / brake feel targets (in overall scope, not required to ship Greybox playable list).
-- Touch/gamepad bindings beyond keyboard (Greybox = keyboard only).
-- No licence file in `BleckWolf25/parkunner` for now (all rights reserved until release; licence decided at release per D010).
-- Whether a later milestone needs sparse per-level tuning overrides (Greybox: none, D011).
+- Theme / VOICE §7 / copy (Joao).
+- Confirm D022 off-area / spawn idle-walk assumption.
+- Licence still UNLICENSED until release (D010).
+- Touch/gamepad later.

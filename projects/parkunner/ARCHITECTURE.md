@@ -31,9 +31,9 @@ pnpm dev
 | `sim` | `src/sim/` | Deterministic kinematic character controller, hierarchical FSM, collision/contacts, authored move playback, pursuer, outcomes, replay. No DOM/Canvas/input APIs. | `createWorld`, `step`, `reset`, `snapshot`, replay helpers |
 | `data` | `src/data/` + `data/` | Load/validate level, moves/tuning, trajectories, height-class windows. No anim asset ownership. | `loadLevel`, `loadMoves`, schemas |
 | `input` | `src/input/` | Edges, held slide, double-tap run/brake, `preventDefault` for game keys only | `pollIntent`, `syncInputEdges` |
-| `anim` | `src/anim/` | Rig pose evaluation, clip playback, anim FSM, blends; reads snapshot only | `samplePose(snapshot, animState)` |
-| `render` | `src/render/` | Canvas draw of level + skeletal pose from anim sample; no rules | `drawWorld(ctx, snapshot, pose)` |
-| `app` | `src/app/` | Boot, fixed-step loop, wire input→sim→anim→render, restart | `main` / `startLoop` |
+| `anim` | `src/anim/` | Rig pose evaluation, clip playback, anim FSM, blends; reads snapshot only (M1-B) | `samplePose(snapshot, animState)` |
+| `render` | `src/render/` | Canvas draw of level + skeleton from snapshot; no rules (M1-B owns all files) | **`drawWorld(ctx: CanvasRenderingContext2D, snapshot: WorldSnapshot): void`** (stable entry; pose sampling stays inside render/anim) |
+| `app` | `src/app/` | Boot, fixed-step loop, wire input→sim→render (+ optional `debugOverlay`); restart (M1-A owns `main`/`loop`/`debugOverlay`) | `main` / `startLoop` / `drawDebugOverlay` |
 
 ## Boundaries & forbidden dependencies
 
@@ -59,18 +59,25 @@ Forbidden:
 
 1. Load `data/levels/m1-vector-01.json`, `data/moves/**`, (render path) `data/anim/**`.
 2. `createWorld(level, moves)`.
-3. Each frame: keys → `Intent` → fixed `dt` steps → `WorldSnapshot` → anim samples pose from snapshot → render draws.
+3. Each frame: keys → `Intent` → fixed `dt` steps → `WorldSnapshot` → `drawWorld(ctx, snapshot)` (render may sample anim internally) → optional `drawDebugOverlay(ctx, snapshot)` (M1-A).
 4. Restart in-process under 1 s (D009).
 5. Replay tests feed an Intent log through `step` and assert states/events/positions.
 
 ## Contracts (M1)
 
-Verbatim types live in parkunner as `src/sim/worldSnapshot.ts` (owned by ticket **M1-A**). Summary:
+Verbatim types live in parkunner as `src/sim/worldSnapshot.ts` (owned by ticket **M1-A**; M1-B read-only). Summary:
 
 - **Intent:** jump edge; slide start edge + held; run/brake double-tap edges; restart edge. No `vaultPressed`.
 - **LevelDef:** solids with `heightClass`, `runAreas[]`, spawn, finishX, pursuer, kill planes.
 - **MovesDef / trajectories:** all speeds, gravity, double-tap window, height-class window tables, authored curves for vault/wall-run/slide-stop/fail sequences — required fields, no silent defaults (D011).
 - **WorldSnapshot:** see 015 (stateId, previousState, stateTime, moveProgress, contacts, events[], …).
+- **Render entry (stable across M1-A / M1-B):** `export function drawWorld(ctx: CanvasRenderingContext2D, snapshot: WorldSnapshot): void` from `src/render/index.ts` (implementation owned by **M1-B**; M1-A only calls it).
+
+### File ownership (parallel tickets)
+
+- **M1-A:** `src/sim/**`, `src/input/**`, `src/data/**`, `data/moves/**`, `src/app/main.ts`, `src/app/loop.ts`, `src/app/debugOverlay.ts`, `README.md`, `fixtures/replays/**` — **no** `src/render/**`.
+- **M1-B:** `src/anim/**`, `src/render/**`, `data/anim/**`, `fixtures/snapshots/**`, optional `src/app/animPreview.ts`.
+- **M1-C:** `data/levels/m1-vector-01.json` (+ optional notes) only.
 
 ## Open questions
 

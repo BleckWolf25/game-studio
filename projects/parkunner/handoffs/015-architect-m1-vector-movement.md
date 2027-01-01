@@ -243,14 +243,17 @@ All geometry original (D005).
 
 ### Shared ownership / merge order
 
-| Shared path | Owner | Merge order |
-| --- | --- | --- |
-| `src/sim/worldSnapshot.ts` (+ re-export from `src/sim/types.ts` / `index.ts`) | **M1-A** | M1-A merges first. M1-B **must not** edit; import type only / use fixtures. |
-| `package.json`, `pnpm-lock.yaml` | **M1-A** | No new deps by default. M1-B rebase if A changes pin. |
-| `src/app/main.ts`, `src/app/loop.ts`, `README.md` | **M1-A** first (wires sim + stub draw); **M1-B** rebases to call anim+render after A lands |
-| `index.html` | M1-A if needed | — |
+File sets for M1-A / M1-B / M1-C are **disjoint**. The only cross-ticket couplings:
 
-Parallel rule: M1-A and M1-B file sets are disjoint except the read-only contract. M1-B ships `fixtures/snapshots/*.json` recorded against the verbatim contract and an optional `src/app/animHarness.ts` **only if listed** in M1-B (prefer fixture unit tests + canvas preview under render without touching main until rebase).
+| Shared path / contract | Owner | Merge order / rule |
+| --- | --- | --- |
+| `src/sim/worldSnapshot.ts` (+ re-export from `src/sim/types.ts` / `index.ts`) | **M1-A** | M1-A merges first. M1-B **must not** edit; `import type` / fixtures only. |
+| `package.json`, `pnpm-lock.yaml` | **M1-A** (only if a pin/deps change is forced) | No new deps by default. M1-B rebases only if A actually changes these. |
+| Public render entry signature (not a dual-owned file) | **M1-B** implements; **M1-A** only calls | Keep forever: `export function drawWorld(ctx: CanvasRenderingContext2D, snapshot: WorldSnapshot): void` from `src/render/index.ts`. |
+
+**Not shared / no dual ownership:** `src/app/main.ts`, `src/app/loop.ts`, `src/app/debugOverlay.ts`, `README.md` → **M1-A only**. `src/render/**`, `src/anim/**`, `data/anim/**`, `fixtures/snapshots/**`, optional `src/app/animPreview.ts` → **M1-B only**. `data/levels/m1-vector-01.json` → **M1-C only**. `data/moves/**` + `src/data/**` → **M1-A only** (`src/data` = TS loaders/schemas; `data/moves` = JSON; do not confuse with `data/levels` or `data/anim`). `fixtures/replays/**` → **M1-A only** (disjoint from `fixtures/snapshots/**`).
+
+Overlap check: no common paths remain between A/B/C lists. M1-A does **not** own any `src/render/**` file.
 
 ---
 
@@ -258,7 +261,7 @@ Parallel rule: M1-A and M1-B file sets are disjoint except the read-only contrac
 
 #### Goal
 
-Replace Greybox auto-run/E-vault with M1 Intent, kinematic FSM, height-class outcomes (owner examples), run areas, pursuer/lose/escape, moves data, and deterministic replay tests. Temporary debug draw OK until M1-B rebases.
+Replace Greybox auto-run/E-vault with M1 Intent, kinematic FSM, height-class outcomes (owner examples), run areas, pursuer/lose/escape, moves data, and deterministic replay tests. Temporary **debug overlay** (state name, hitboxes, timing windows, events) lives in `src/app/debugOverlay.ts`, drawn **after** `drawWorld` from main/loop, toggled by a key or query flag — not by editing `src/render/**`.
 
 #### Rejected cliché
 
@@ -298,22 +301,32 @@ Drop Matter/Box2D and “ragdoll into walls,” or keep Greybox E-vault + auto-r
 - `data/moves/trajectories/wallRunFast.json` (new)
 - `data/moves/trajectories/slideStop.json` (new)
 - `data/moves/trajectories/failFall.json` (new)
-- `src/render/drawWorld.ts` (debug/placeholder only until M1-B)
-- `src/render/index.ts`
 - `src/app/main.ts`
 - `src/app/loop.ts`
+- `src/app/debugOverlay.ts` (new; debug viz only)
 - `README.md`
 - `fixtures/replays/*.json` (new Intent logs)
 
-Do **not** edit `data/anim/**`, `src/anim/**`, or M1-C’s level file if M1-C is active in parallel (consume schema; if M1-C not started, A may add a minimal `data/levels/m1-vector-01.json` stub — prefer M1-C owns final course).
+Do **not** edit `src/render/**`, `data/anim/**`, `src/anim/**`, `fixtures/snapshots/**`, or M1-C’s `data/levels/**`. Call the existing public render entry unchanged.
 
 #### Contract
 
 Implement Intent + WorldSnapshot verbatim; emit events; height classes; D017 controls; replay bit-stability within epsilon.
 
+Stable render call (M1-A must keep using this exact signature; do not change `src/render`):
+
+```ts
+export function drawWorld(
+  ctx: CanvasRenderingContext2D,
+  snapshot: WorldSnapshot
+): void;
+```
+
+Loop order: `drawWorld(ctx, snapshot)` then optional `drawDebugOverlay(ctx, snapshot)`.
+
 #### Layer rules
 
-D001/D008/D011/D018–D023. No anim package. No new npm deps.
+D001/D008/D011/D018–D023. No anim package. No `src/render/**` edits. No new npm deps.
 
 #### Commands
 
@@ -333,7 +346,7 @@ pnpm dev
 5. No `vaultPressed`; vault/wall-run occur from context only.  
 6. `pnpm test` includes Intent-log replays for the owner examples; positions deterministic within `1e-4`.  
 7. `worldSnapshot.ts` matches 015 verbatim public fields; snapshot solids/runAreas are copies.  
-8. `pnpm build` + `pnpm dev` smoke: can run, slide, fail lethal, restart < 1 s; pursuer can catch.
+8. `pnpm build` + `pnpm dev` smoke: can run, slide, fail lethal, restart < 1 s; pursuer can catch; debug overlay toggles without touching `src/render/**`.
 
 ---
 
@@ -341,7 +354,7 @@ pnpm dev
 
 #### Goal
 
-Original skeletal animation + Canvas renderer driven only by `WorldSnapshot` (+ fixtures). Develop against `fixtures/snapshots/*.json` **without** waiting on M1-A merge for day-to-day work; rebase onto M1-A for integration.
+Original skeletal animation + Canvas renderer driven only by `WorldSnapshot` (+ fixtures). Develop against `fixtures/snapshots/*.json` **without** waiting on M1-A merge for day-to-day work. Keep the public `drawWorld(ctx, snapshot)` entry so M1-A’s `main`/`loop` keep working unchanged when B merges (sample pose **inside** render/anim; do not change the export signature).
 
 #### Rejected cliché
 
@@ -380,17 +393,28 @@ Vector-like sprite sheet / ripped Nekki clips, or root-motion animation dragging
 - `src/render/silhouette.ts` (replace or delete usage; may remove stick helper)
 - `src/render/drawSkeleton.ts` (new)
 - `src/render/index.ts`
-- `src/app/animPreview.ts` (new optional harness; must not be required for `pnpm test`)
+- `src/app/animPreview.ts` (new file only; optional harness; must not be required for `pnpm test`)
 
-Must **not** edit `src/sim/**` (except reading published types after rebase), `src/input/**`, `data/moves/**`, `data/levels/**`.
+Must **not** edit `src/sim/**` (except `import type` of published snapshot types), `src/input/**`, `src/data/**`, `data/moves/**`, `data/levels/**`, `src/app/main.ts`, `src/app/loop.ts`, `src/app/debugOverlay.ts`, `fixtures/replays/**`.
 
 #### Contract
 
 Consume WorldSnapshot fields/events; map each outcome to a distinct readable clip; IK optional to contact points; no root motion.
 
+**Must preserve** the public render entry so M1-A’s loop stays valid:
+
+```ts
+export function drawWorld(
+  ctx: CanvasRenderingContext2D,
+  snapshot: WorldSnapshot
+): void;
+```
+
+Internal pose sampling / blending is allowed inside `src/render` + `src/anim`; do not require `main`/`loop` to pass a pose argument.
+
 #### Layer rules
 
-D001/D008/D019/D024/D005. No new npm deps.
+D001/D008/D019/D024/D005. No new npm deps. Own all of `src/render/**`.
 
 #### Commands
 
@@ -401,14 +425,14 @@ pnpm build
 pnpm dev
 ```
 
-(After rebase: preview via main loop. Before rebase: tests + optional animPreview.)
+(Integration uses M1-A’s main/loop calling `drawWorld`. Before A merges: tests + optional `animPreview`.)
 
 #### Acceptance checks (6)
 
 1. Fixture snapshot stream advances `moveProgress` / `stateId` → pose updates; unit tests assert joint samples change per clip.  
 2. Distinct clips for slideStop, vaultSlow, vaultFast, wallRunSlow, wallRunFast, tiredLook (file present + FSM mapping).  
 3. On `handPlant`/`footPlant` events, pose uses contact points (IK or snap) within a documented tolerance.  
-4. Renderer draws skeleton + level solids from snapshot only; no sim imports beyond types.  
+4. Renderer draws skeleton + level solids from snapshot only; no sim imports beyond types; **`drawWorld(ctx, snapshot)` signature unchanged**.  
 5. `pnpm test` + `pnpm build` pass with no files outside allowed list.  
 6. Visual smoke (dev or preview): run/slide/vault/wall-run/fail poses are distinguishable at a glance (Joao playtest checklist).
 
@@ -490,5 +514,5 @@ After M1-A+B integrated on a build:
 ## Routing
 
 1. Producer updates STATE / BOARD for M1; add Animation & Motion Builder to roster if missing.  
-2. Launch **M1-A** and **M1-B** in parallel (disjoint files); **M1-C** parallel or folded into A.  
-3. M1-A merges first → M1-B rebases → integrate → Auditor → Joao playtest checklist → Producer playtest build.
+2. Launch **M1-A** and **M1-B** in parallel (disjoint files; stable `drawWorld(ctx, snapshot)`); **M1-C** parallel or folded into A.  
+3. M1-A merges first (owns snapshot contract). M1-B merges without touching `main`/`loop` if the render signature is preserved → Auditor → Joao playtest checklist → Producer playtest build.

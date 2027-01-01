@@ -144,3 +144,23 @@ As §2 above, after M1-B **and** M1-C merge.
 
 - **D025** — frame-aggregated tick-stamped `WorldSnapshot.events` (see `DECISIONS.md`).  
 - **D026** — pursuer M1 starting values + data-required fields; no recovery; no catch during lose (see `DECISIONS.md`).
+
+---
+
+## Addendum: M1-B rulings (2027-01-01)
+
+Evidence: parkunner PR #6 head `0a8f8f1aa79e0374e1d970d059dc75a3074890f1`; handoff `017-anim-m1b.md`.
+
+### 1. Shared clips REJECTED for M1
+
+At this head, `fall` maps to clip `jump` (vertical-speed clock) and `lost` holds `tiredLook` or, via override from some prior states, reuses `jump`. That breaks D024 (unique clip per outcome) and the owner's lose intent: failed fall → stand-up → tired look at the screen → held lost.
+
+**Ruling:** M1-B must add dedicated `data/anim/clips/fall.json` and `data/anim/clips/lost.json`. `standUp.json` already exists at 0a8f8f1 — keep it; do not invent a second stand-up file. `fall` may blend two or more poses by vertical speed **inside its own clip**, but must not reuse jump keyframes. Lose sequence animation: `fall` → `standUp` → `tiredLook` (look at screen) → held `lost` pose; **no jump reuse** anywhere on that path (including fall-off → lost overrides).
+
+**015 allowed list:** Ticket M1-B's exact clip list names `failFall` / `standUp` / `tiredLook` but **not** `fall.json` or `lost.json`. Ownership of `data/anim/**` is already M1-B, but the exact allowed list does not name these two files — **they are hereby added to M1-B's allowed list.** Update the M1-B clip-per-outcome mapping in `animStates.json` (and loaders/tests as needed).
+
+**New acceptance check:** no two outcome states resolve to the same clip id, apart from explicitly listed pure-locomotion sharing (e.g. documented walk/run speed-blend pairs only).
+
+### 2. Contact tolerance 0.03 m REQUIRED
+
+Documented contract (`ik.toleranceM: 0.03`) stands. The two tests that allow `toleranceM + 0.02` (0.05 m) must be tightened to **0.03 m**. If a case truly cannot reach 0.03 m, the Builder reports it in the handoff instead of loosening the test; Architect rules then.

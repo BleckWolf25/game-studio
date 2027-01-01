@@ -1,13 +1,13 @@
 # STATE
 
 - Project: `parkunner`
-- Repo: [BleckWolf25/parkunner](https://github.com/BleckWolf25/parkunner) <!-- TODO -->
-- Stage: Concept
-- Current owner bot: `Game Architect` <!-- TODO -->
-- Current ticket (id + allowed files): `<ticket-id>` | `<path>, <path>` <!-- TODO -->
-- Last build/run command: `<command>` <!-- TODO -->
-- Last changed files: `<path>, <path>` <!-- TODO -->
-- Last audit verdict: `<PASS|REJECT|—>` <!-- TODO -->
-- Blockers: `<blocker or —>` <!-- TODO -->
-- Newest handoff file: `projects/parkunner/handoffs/000-brief.md` <!-- TODO -->
-- Updated: `01/01/2027` <!-- TODO -->
+- Repo: [BleckWolf25/parkunner](https://github.com/BleckWolf25/parkunner)
+- Stage: Spec
+- Current owner bot: `Game Builder`
+- Current ticket (id + allowed files): `GB-001` | `README.md`, `LICENSE`, `.gitignore`, `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`, `vitest.config.ts`, `index.html`, `src/app/main.ts`, `src/app/loop.ts`, `src/sim/types.ts`, `src/sim/world.ts`, `src/sim/tick.ts`, `src/sim/runner.ts`, `src/sim/collision.ts`, `src/sim/index.ts`, `src/sim/world.test.ts`, `src/data/levelSchema.ts`, `src/data/loadLevel.ts`, `src/data/index.ts`, `src/input/types.ts`, `src/input/mapInput.ts`, `src/input/index.ts`, `src/render/drawWorld.ts`, `src/render/index.ts`, `data/levels/greybox-01.json`
+- Last build/run command: `pnpm install && pnpm test && pnpm dev`
+- Last changed files: —
+- Last audit verdict: —
+- Blockers: —
+- Newest handoff file: `handoffs/001-architect-spec.md`
+- Updated: `2027-01-01`

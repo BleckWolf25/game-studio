@@ -33,7 +33,6 @@ Rejected: single `game.ts` / `main.ts` that mixes `requestAnimationFrame`, `keyd
 ### Allowed files (exact; create as needed; touch nothing else)
 
 - `README.md`
-- `LICENSE`
 - `.gitignore`
 - `package.json`
 - `pnpm-lock.yaml`
@@ -78,7 +77,7 @@ Implement contracts from `ARCHITECTURE.md`:
 - `src/render/**` must not call `step` / `reset` or write sim fields; draw only from a snapshot object.
 - `src/input/**` must not apply physics or change world state.
 - No game rules inside `drawWorld`.
-- Follow VOICE §6 headers/banners on every new `.ts` file; `@license MIT`; `@since` / `@updated` = `01/01/2027`.
+- Follow VOICE §6 headers/banners on every new `.ts` file; `@license` = `UNLICENSED` / all rights reserved until release (D010; no `LICENSE` file); `@since` / `@updated` = `01/01/2027`.
 
 ### Build / run command
 

@@ -111,5 +111,5 @@ Tiny helpers allowed only when reused by more than one call site in the same mod
 - Climb (mentioned in overall scope) is out of Greybox; confirm whether climb shares vault state or needs its own state later.
 - Speed-strip boost / brake feel targets (in overall scope, not required to ship Greybox playable list).
 - Touch/gamepad bindings beyond keyboard (Greybox = keyboard only).
-- License file not yet in `BleckWolf25/parkunner` (other owner games use MIT; Greybox tickets assume MIT until Joao says otherwise).
+- No licence file in `BleckWolf25/parkunner` for now (all rights reserved until release; licence decided at release per D010).
 - Whether articulated silhouette bone count / joint file format ships in GB-002 or stays procedural code until Vertical Slice.

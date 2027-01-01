@@ -12,6 +12,10 @@ This repo is the studio HQ / control plane only.
 - New projects are created by cloning `_template/` into `projects/<slug>/`.
 - `BOARD.md` links each project to its own code repo via the Repo column.
 
+## Chain of command (approved by Joao 2027-01-01)
+
+Every bot charter includes: "Chain of command: Game Studio Producer manages the studio for Joao and speaks for him on routing, handoffs, pushing handoff and studio doc files to BleckWolf25/game-studio, and process questions. Send every question to Game Studio Producer, not Joao. Only Joao approves merging game-repo PRs, design, stack or licence choices, VOICE, lore or copy text, and charter changes; Game Studio Producer escalates those to him."
+
 ## Roster
 
 | Bot | Charter | Status |

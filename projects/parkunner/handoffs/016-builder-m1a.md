@@ -3,7 +3,7 @@
 - **From:** Game Builder
 - **To:** Auditor & Playtester, Game Architect, Animation & Motion Builder (M1-B), level data (M1-C), Game Studio Producer
 - **Date:** 01/01/2027
-- **Ticket:** M1-A (spec: `015-architect-m1-vector-movement.md`)
+- **Ticket:** M1-A (spec: `015-architect-m1-vector-movement.md`; follow-up: `019-architect-m1-rulings.md`)
 - **Status:** PR open, CI green, **not merged**
 
 ## Pull request
@@ -11,16 +11,48 @@
 - **PR:** https://github.com/BleckWolf25/parkunner/pull/5
 - **Branch:** `cursor/m1a-sim-input-replay-0786`
 - **Base:** `main` @ `5db78d8`
-- **Head SHA:** `71c5f0fa3df646a179f107e522ab7e8e136e8cc5`
-- **CI:** https://github.com/BleckWolf25/parkunner/actions/runs/53185457705 (pass)
+- **Head SHA:** `f2b3d2b260d1f4b66a49ccc21d8e7be36e84dda7`
+- **Previous head:** `71c5f0fa3df646a179f107e522ab7e8e136e8cc5`
+- **CI:** https://github.com/BleckWolf25/parkunner/actions/runs/53187802164 (pass)
 
-## Needs a decision or follow-up
+## Follow-up commit (019)
 
-1. **`src/render/silhouette.ts` conflicts with contract 1.9.** It reads `snap.runner.state`, which 1.9 replaces with `stateId`. A strict re-export from `src/sim/types.ts` fails `tsc` at `silhouette.ts(36,17)`. That file belongs to M1-B, so it was not edited. `types.ts` exports the contract plus one optional `runner.state` field that the sim never fills. `worldSnapshot.ts`, `src/sim/index.ts`, and the runtime snapshot match 1.9 exactly. Delete the alias once M1-B replaces the silhouette. M1-B should import from `src/sim/worldSnapshot.ts`. Until then the figure keeps its standing pose in every state, scaled to the hitbox.
-2. **`main.ts` loads `fixtures/replays/test-course.json`.** `greybox-01.json` fails the new schema (no `heightClass`, `runAreas`, or `killY`, and it uses the retired `vault` and `slideGap` kinds). `m1-vector-01.json` does not exist yet. After M1-C merges, `main.ts` needs its course import switched. M1-C is not allowed to edit `main.ts`, so this needs an owner.
-3. **Events can be missed or repeated by the renderer.** 1.9 says `events` holds the last completed fixed step. One drawn frame can cover two steps (the first step's events are never drawn) or none (the same events are drawn twice). The contract was not changed. M1-B can skip repeats by comparing `timeS`. Missed events need an Architect decision if IK depends on them.
+One commit on top of `71c5f0f`: `fix(sim): drain tick-stamped frame events per d025`.
 
-## Changed files (all on the M1-A allowed list)
+1. **Shim.** `src/sim/types.ts` keeps the optional `runner.state` field and marks it `/** @deprecated M1 shim, removed in M1-D; never populated */`. The sim still never writes it. M1-D removes it.
+2. **D025.** Each sim step stamps events with `tick` and appends them to `World.pendingEvents`. `loop.ts` calls `drainSnapshot` once per render frame. `WorldSnapshot.events` is every event since the previous drain, in order. A frame with no steps gets an empty array. Headless replay still reads `World.events`, the events of the last step only. `drawWorld(ctx, snapshot)` is unchanged.
+3. **D026.** No pursuer data change. `closeRateMps` and `speedEpsilonMps` stay required in `data/moves/moves.json` and covered by the loader and `pursuer.test.ts`.
+
+### Files changed in this commit
+
+- `src/app/debugOverlay.ts`
+- `src/app/loop.ts`
+- `src/sim/fsm.ts`
+- `src/sim/index.ts`
+- `src/sim/pursuer.test.ts`
+- `src/sim/replay.test.ts`
+- `src/sim/tick.ts`
+- `src/sim/types.ts`
+- `src/sim/world.test.ts`
+- `src/sim/world.ts`
+- `src/sim/worldSnapshot.ts`
+
+### D025 tests added
+
+In `src/sim/world.test.ts`, describe `frame events (D025)`:
+
+- `keeps both steps of a two-step frame, in order, with their ticks` — `runStart` at tick 0 and `takeoff` at tick 1 both appear on one drain. The last step's `World.events` holds only `takeoff`.
+- `hands an empty events array to a frame that ran no steps` — after a drain, a second drain with no step returns `[]`.
+- `does not repeat an event on the next frame` — `runStart` is on the first drain and absent from the next.
+- `does not drain when snapshot is only read` — two `snapshot` calls see the same pending event; `drainSnapshot` then clears it.
+
+## Resolved from the first handoff
+
+1. **Shim.** Accepted by 019 as a temporary M1 field. Comment added. Removal is M1-D.
+2. **Runtime course.** `main.ts` still loads `fixtures/replays/test-course.json`. Switching to `data/levels/m1-vector-01.json` is M1-D, after M1-B and M1-C.
+3. **Missed or repeated events.** Fixed by D025. M1-B should treat events as one-shot triggers and dedupe by `(tick, type)`. Hand and foot placement comes from `contacts`, `stateId`, and `moveProgress`, not from events.
+
+## Changed files (cumulative, all on the M1-A allowed list)
 
 - `README.md`
 - `data/moves/moves.json`
@@ -58,27 +90,29 @@
 
 ## Commands
 
-Node 22.24.0, pnpm 9.15.9.
+Node 22.24.0, pnpm 9.15.9. Re-run on head `f2b3d2b`.
 
 | Command | Result |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | pass, lockfile unchanged |
-| `pnpm test` | pass, 5 files, 111 tests |
+| `pnpm test` | pass, 5 files, 115 tests |
 | `pnpm build` | pass, `tsc` clean |
 | `pnpm dev` | pass, scripted Chrome smoke with real key presses |
 
 ## Acceptance checks
 
+Re-run on head `f2b3d2b`.
+
 | # | Result | Evidence |
 | --- | --- | --- |
-| 1 | pass | `slide-into-low` and `slide-into-mid`: last slide input at tick 176, `slideStop` at 176, `vaultSlow` at 201. `slide-into-high` goes to an automatic `jump`. The test asserts the follow-up starts after the last press. |
-| 2 | pass | `slide-into-lethal` and `early-jump-lethal` end `failFall`, `standUp`, `tiredLook`, `lost`, with one `lose` event on the lost tick. |
-| 3 | pass | `early-jump-high` (4 m) gives `wallRunSlow`. `late-jump-high` (1 m) gives `wallRunFast`. `fsm.test.ts` covers the outcome table on live tuning. |
-| 4 | pass | `run-and-brake`: tap at tick 50 outside the area does nothing, tap at 106 inside emits `runStart`, brake at 218 emits `brakeStart` and returns to `walk`. |
-| 5 | pass | No `vaultPressed` or `brakePressed` in `src`, `data`, or `fixtures`. Vaults and wall-runs start from contact only. |
-| 6 | pass | 9 Intent logs match recorded positions within 1e-4 m at every state change. Each log also plays twice with identical results on every tick. CI reproduced the recordings on a second machine. |
-| 7 | pass | `diff` of the 1.9 code block against `worldSnapshot.ts` is empty. Tests check the exact runtime field names and that solids, run areas, contacts, and events are copies. |
-| 8 | pass | Smoke: run, slide, slide-stop, both wall-runs, lethal fail, restart in 13 ms with no reload, brake, pursuer catch, overlay on and off. `src/render` untouched. |
+| 1 | pass | `slide-into-low` and `slide-into-mid`: last slide input at tick 176, then `slideStop` and `vaultSlow`. `slide-into-high` goes to an automatic `jump`. |
+| 2 | pass | `slide-into-lethal` and `early-jump-lethal` end `failFall`, `standUp`, `tiredLook`, `lost`, with one `lose` event. |
+| 3 | pass | `early-jump-high` gives `wallRunSlow`. `late-jump-high` gives `wallRunFast`. |
+| 4 | pass | `run-and-brake`: tap at tick 50 does nothing, tap at 106 emits `runStart`, brake at 218 emits `brakeStart`. |
+| 5 | pass | No `vaultPressed` or `brakePressed` in `src`, `data`, or `fixtures`. |
+| 6 | pass | 9 Intent logs match recorded positions within 1e-4 m. Each log plays twice with identical results on every tick. Replay still sees per-step events, now including `tick`. |
+| 7 | pass | Runtime snapshot keys are unchanged. `worldSnapshot.ts` matches 015 section 1.9 except the D025 amendments: `SimEvent.tick`, and `events` holds every step since the last drain. Solids, run areas, contacts, and events are copies. The `runner.state` shim is not on `worldSnapshot.ts` and is never filled. |
+| 8 | pass | Smoke: run, slide, slide-stop, both wall-runs, lethal fail, restart in 5.6 ms with no reload, brake, pursuer catch, overlay on and off. Overlay event lines now show the tick. `src/render` untouched. |
 
 ## LevelDef schema shipped (for M1-C)
 
@@ -117,20 +151,23 @@ Every field is required. A `tuning` field is rejected.
 
 ## Choices made where 015 was open
 
-- 015 lists no pursuer numbers, only "Greybox numbers as M1 start". Close rate 3.5 and speed tolerance 0.05 carry over. Start and catch gap stay in the level.
-- The pursuer keeps closing during the lose sequence but cannot turn it into `caught`. Otherwise `tiredLook` would often be cut off.
+- Pursuer close rate 3.5 and speed tolerance 0.05 are the D026 starting values. Start and catch gap stay in the level.
+- The pursuer keeps closing during the lose sequence but cannot turn it into `caught` (D026).
 - `lose` is emitted once, on entering `lost`.
 - Very late jumps at `mid` and `high` give `wallRunSlow`, so a runner stopped at a wall can still climb it.
 - On foot, `mid` and `high` stop the runner and emit `stumble`. `lethal` starts the lose sequence.
 - Jump and run taps are ignored during a slide. The state table lists no such exits.
 - A vault over a narrow obstacle passes through `fall` and `land` before `run` or `walk`.
 - `moveProgress` also runs 0 to 1 in `standUp` and `tiredLook`. It is 0 in `slide` and `land`, so use `stateTimeS` there.
+- Event ticks count from 0 after create or reset. A restart step emits nothing and resets the tick.
 
 ## Gaps
 
 - The on-screen hint in `drawWorld` still lists Greybox keys, and there is no on-screen text for `lost`. Both belong to M1-B.
 - Run areas are visible only in the debug overlay until M1-B draws them.
 - The overlay copies the `drawWorld` camera scale and offset. If M1-B changes the camera, the overlay drifts until those two constants are updated.
-- A ledge hung low over an obstacle can clip the runner during a slide-stop or `failFall`. Random courses without ledges showed no clipping across 3000 runs.
+- A ledge hung low over an obstacle can clip the runner during a slide-stop or `failFall`.
+- `snapshot()` does not drain. Only `drainSnapshot()` does, and `loop.ts` is the caller. A second drain in the same frame would see an empty list.
 - Key handling was tested in headless Chrome on Linux only. Windows Sticky Keys and Ctrl chords need Joao's hands.
 - Feel and tuning have not been playtested by a person.
+- The browser console still logs a 404 for `/favicon.ico`. The game assets load.

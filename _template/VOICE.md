@@ -188,7 +188,7 @@ Section banners (structural regions inside a file):
 
 ---
 
-## 7. Per-game fields (leave blank in _template/; fill inside each game repo)
+## 7. Per-game fields (leave blank in _template/; fill in BleckWolf25/game-studio at projects/<slug>/VOICE.md)
 
 How this specific game should read (tone, humor, formality, pacing):
 

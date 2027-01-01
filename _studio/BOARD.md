@@ -8,7 +8,7 @@ Concept → Spec → Greybox → Vertical Slice → Content → Polish → Shipp
 
 | Project | Repo | Stage | Owner | Next Bot | Blocker | Open Handoff File |
 | --- | --- | --- | --- | --- | --- | --- |
-| parkunner | [BleckWolf25/parkunner](https://github.com/BleckWolf25/parkunner) | Concept | Game Architect | Game Architect | — | projects/parkunner/handoffs/000-brief.md |
+| parkunner | [BleckWolf25/parkunner](https://github.com/BleckWolf25/parkunner) | Spec | Game Builder | Game Builder | — | projects/parkunner/handoffs/001-architect-spec.md |
 <!-- Example: | <slug> | [BleckWolf25/<repo>](https://github.com/BleckWolf25/<repo>) | Concept | Game Studio Producer | Game Architect | <blocker or —> | projects/<slug>/handoffs/<file>.md | -->
 
 Keep at most one project actively open at a time (quota risk).
